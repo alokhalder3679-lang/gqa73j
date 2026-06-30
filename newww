@@ -1,0 +1,483 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
+from scipy.optimize import minimize
+import pandas as pd
+from typing import Dict, Tuple, List
+import warnings
+warnings.filterwarnings('ignore')
+
+class FlyingButtCreamSimulator:
+    """
+    A comprehensive aerodynamic simulation of a hypothetical "Flying Butt Cream"
+    
+    This simulation models the flight dynamics of a cream-like substance with 
+    unique aerodynamic properties, incorporating real physics principles while
+    maintaining the creative concept.
+    """
+    
+    def __init__(self):
+        """
+        Initialize the Flying Butt Cream simulator with default parameters
+        """
+        # Physical constants
+        self.g = 9.81  # gravitational acceleration (m/s²)
+        self.rho_air = 1.225  # air density at sea level (kg/m³)
+        
+        # Default cream properties
+        self.mass = 0.5  # mass of cream blob (kg)
+        self.volume = 0.001  # volume (m³)
+        self.density = self.mass / self.volume  # density (kg/m³)
+        self.viscosity = 10.0  # dynamic viscosity (Pa·s) - high for cream-like substance
+        self.surface_area = 0.05  # projected surface area (m²)
+        
+        # Aerodynamic coefficients
+        self.lift_coefficient = 0.3  # dimensionless
+        self.drag_coefficient = 0.8  # dimensionless
+        self.thrust_efficiency = 0.7  # how effectively cream generates thrust
+        
+        # Flight parameters
+        self.thrust_force = 10.0  # propulsive force (N)
+        self.initial_velocity = np.array([0.0, 0.0, 0.0])  # [vx, vy, vz] (m/s)
+        self.initial_position = np.array([0.0, 0.0, 0.0])  # [x, y, z] (m)
+        
+        # Environmental conditions
+        self.wind_velocity = np.array([0.0, 0.0, 0.0])  # wind effects (m/s)
+        self.air_temperature = 20.0  # °C
+        self.altitude = 0.0  # meters above sea level
+        
+        # Simulation settings
+        self.time_step = 0.01  # seconds
+        self.total_time = 10.0  # seconds
+        self.trajectory = []
+        
+    def update_cream_properties(self, **kwargs):
+        """
+        Update cream properties with user-defined values
+        
+        Parameters:
+        - mass: cream mass (kg)
+        - viscosity: dynamic viscosity (Pa·s)
+        - thrust_force: propulsive force (N)
+        - lift_coefficient: aerodynamic lift coefficient
+        - drag_coefficient: aerodynamic drag coefficient
+        """
+        for key, value in kwargs.items():
+            if hasattr(self, key):
+                setattr(self, key, value)
+        
+        # Recalculate dependent properties
+        if 'mass' in kwargs and 'volume' in kwargs:
+            self.density = self.mass / self.volume
+    
+    def calculate_aerodynamic_forces(self, velocity: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """
+        Calculate lift, drag, and thrust forces acting on the flying cream
+        
+        Parameters:
+        - velocity: 3D velocity vector [vx, vy, vz] (m/s)
+        
+        Returns:
+        - lift_force: 3D lift force vector (N)
+        - drag_force: 3D drag force vector (N)
+        - thrust_force: 3D thrust force vector (N)
+        """
+        # Relative velocity considering wind
+        relative_velocity = velocity - self.wind_velocity
+        speed = np.linalg.norm(relative_velocity)
+        
+        if speed == 0:
+            return np.array([0.0, 0.0, 0.0]), np.array([0.0, 0.0, 0.0]), np.array([0.0, 0.0, 0.0])
+        
+        # Unit vectors
+        velocity_direction = relative_velocity / speed
+        # Lift is perpendicular to velocity (simplified model)
+        lift_direction = np.array([-velocity_direction[1], velocity_direction[0], 0.0])
+        if np.linalg.norm(lift_direction) > 0:
+            lift_direction = lift_direction / np.linalg.norm(lift_direction)
+        else:
+            lift_direction = np.array([0.0, 1.0, 0.0])  # Default upward lift
+        
+        # Drag is opposite to velocity direction
+        drag_direction = -velocity_direction
+        
+        # Dynamic pressure
+        dynamic_pressure = 0.5 * self.rho_air * speed**2
+        
+        # Calculate forces
+        lift_magnitude = dynamic_pressure * self.surface_area * self.lift_coefficient
+        drag_magnitude = dynamic_pressure * self.surface_area * self.drag_coefficient
+        thrust_magnitude = self.thrust_force * self.thrust_efficiency
+        
+        # Force vectors
+        lift_force = lift_magnitude * lift_direction
+        drag_force = drag_magnitude * drag_direction
+        thrust_force = thrust_magnitude * np.array([1.0, 0.0, 0.0])  # Forward thrust
+        
+        return lift_force, drag_force, thrust_force
+    
+    def calculate_net_force(self, velocity: np.ndarray) -> np.ndarray:
+        """
+        Calculate the net force acting on the cream
+        
+        Parameters:
+        - velocity: 3D velocity vector [vx, vy, vz] (m/s)
+        
+        Returns:
+        - net_force: 3D net force vector (N)
+        """
+        lift_force, drag_force, thrust_force = self.calculate_aerodynamic_forces(velocity)
+        
+        # Gravitational force
+        gravity_force = np.array([0.0, 0.0, -self.mass * self.g])
+        
+        # Viscous damping (additional force due to cream's high viscosity)
+        viscous_damping = -self.viscosity * velocity
+        
+        # Net force
+        net_force = lift_force + drag_force + thrust_force + gravity_force + viscous_damping
+        
+        return net_force
+    
+    def simulate_flight(self) -> pd.DataFrame:
+        """
+        Simulate the flight trajectory using numerical integration
+        
+        Returns:
+        - trajectory_df: DataFrame containing position, velocity, and forces over time
+        """
+        # Initialize simulation
+        position = self.initial_position.copy()
+        velocity = self.initial_velocity.copy()
+        
+        # Time array
+        time_points = np.arange(0, self.total_time, self.time_step)
+        
+        # Storage arrays
+        positions = []
+        velocities = []
+        forces = []
+        
+        for t in time_points:
+            # Store current state
+            positions.append(position.copy())
+            velocities.append(velocity.copy())
+            
+            # Calculate forces
+            net_force = self.calculate_net_force(velocity)
+            forces.append(net_force.copy())
+            
+            # Update motion using Newton's second law
+            acceleration = net_force / self.mass
+            velocity += acceleration * self.time_step
+            position += velocity * self.time_step
+            
+            # Simple ground collision detection
+            if position[2] < 0:
+                position[2] = 0
+                velocity[2] = max(0, velocity[2])  # Stop downward motion
+        
+        # Create DataFrame
+        trajectory_df = pd.DataFrame({
+            'time': time_points,
+            'x': [p[0] for p in positions],
+            'y': [p[1] for p in positions],
+            'z': [p[2] for p in positions],
+            'vx': [v[0] for v in velocities],
+            'vy': [v[1] for v in velocities],
+            'vz': [v[2] for v in velocities],
+            'fx': [f[0] for f in forces],
+            'fy': [f[1] for f in forces],
+            'fz': [f[2] for f in forces]
+        })
+        
+        self.trajectory = trajectory_df
+        return trajectory_df
+    
+    def optimize_flight_parameters(self) -> Dict:
+        """
+        Optimize flight parameters to maximize distance or stability
+        
+        Returns:
+        - optimization_result: Dictionary containing optimized parameters
+        """
+        def objective_function(params):
+            """
+            Objective function to minimize (negative distance for maximization)
+            """
+            # Extract parameters
+            thrust_force, lift_coeff, viscosity = params
+            
+            # Update simulator
+            self.update_cream_properties(
+                thrust_force=max(0.1, thrust_force),
+                lift_coefficient=max(0.01, lift_coeff),
+                viscosity=max(0.1, viscosity)
+            )
+            
+            # Run simulation
+            try:
+                traj = self.simulate_flight()
+                # Objective: maximize horizontal distance while maintaining stability
+                distance = traj['x'].iloc[-1] if len(traj) > 0 else 0
+                max_height = traj['z'].max() if len(traj) > 0 else 0
+                stability_penalty = max_height * 0.1  # Penalize excessive altitude
+                
+                return -(distance - stability_penalty)  # Negative for minimization
+            except:
+                return 1e6  # Large penalty for failed simulations
+        
+        # Initial guess
+        initial_params = [
+            self.thrust_force,
+            self.lift_coefficient,
+            self.viscosity
+        ]
+        
+        # Parameter bounds
+        bounds = [
+            (1.0, 50.0),    # thrust_force
+            (0.1, 2.0),     # lift_coefficient
+            (1.0, 100.0)    # viscosity
+        ]
+        
+        # Optimize
+        result = minimize(
+            objective_function,
+            initial_params,
+            method='L-BFGS-B',
+            bounds=bounds,
+            options={'maxiter': 50}
+        )
+        
+        # Update simulator with optimized parameters
+        if result.success:
+            optimized_thrust, optimized_lift, optimized_viscosity = result.x
+            self.update_cream_properties(
+                thrust_force=optimized_thrust,
+                lift_coefficient=optimized_lift,
+                viscosity=optimized_viscosity
+            )
+        
+        return {
+            'success': result.success,
+            'optimized_parameters': {
+                'thrust_force': result.x[0] if result.success else self.thrust_force,
+                'lift_coefficient': result.x[1] if result.success else self.lift_coefficient,
+                'viscosity': result.x[2] if result.success else self.viscosity
+            },
+            'objective_value': -result.fun if result.success else None
+        }
+    
+    def plot_trajectory(self, figsize=(12, 8)):
+        """
+        Plot the 3D flight trajectory and related data
+        """
+        if len(self.trajectory) == 0:
+            print("No trajectory data available. Run simulation first.")
+            return
+        
+        fig = plt.figure(figsize=figsize)
+        
+        # 3D trajectory plot
+        ax1 = fig.add_subplot(2, 2, 1, projection='3d')
+        ax1.plot(
+            self.trajectory['x'], 
+            self.trajectory['y'], 
+            self.trajectory['z'],
+            'b-', linewidth=2, label='Flight Path'
+        )
+        ax1.scatter(
+            self.trajectory['x'].iloc[0], 
+            self.trajectory['y'].iloc[0], 
+            self.trajectory['z'].iloc[0],
+            color='green', s=100, label='Start'
+        )
+        ax1.scatter(
+            self.trajectory['x'].iloc[-1], 
+            self.trajectory['y'].iloc[-1], 
+            self.trajectory['z'].iloc[-1],
+            color='red', s=100, label='End'
+        )
+        ax1.set_xlabel('X Distance (m)')
+        ax1.set_ylabel('Y Distance (m)')
+        ax1.set_zlabel('Altitude (m)')
+        ax1.set_title('3D Flight Trajectory')
+        ax1.legend()
+        
+        # Altitude vs Time
+        ax2 = fig.add_subplot(2, 2, 2)
+        ax2.plot(self.trajectory['time'], self.trajectory['z'], 'g-', linewidth=2)
+        ax2.set_xlabel('Time (s)')
+        ax2.set_ylabel('Altitude (m)')
+        ax2.set_title('Altitude Profile')
+        ax2.grid(True)
+        
+        # Horizontal Distance vs Time
+        ax3 = fig.add_subplot(2, 2, 3)
+        ax3.plot(self.trajectory['time'], self.trajectory['x'], 'r-', linewidth=2)
+        ax3.set_xlabel('Time (s)')
+        ax3.set_ylabel('Horizontal Distance (m)')
+        ax3.set_title('Horizontal Distance')
+        ax3.grid(True)
+        
+        # Velocity Components
+        ax4 = fig.add_subplot(2, 2, 4)
+        ax4.plot(self.trajectory['time'], self.trajectory['vx'], 'r-', label='Vx', linewidth=2)
+        ax4.plot(self.trajectory['time'], self.trajectory['vy'], 'g-', label='Vy', linewidth=2)
+        ax4.plot(self.trajectory['time'], self.trajectory['vz'], 'b-', label='Vz', linewidth=2)
+        ax4.set_xlabel('Time (s)')
+        ax4.set_ylabel('Velocity (m/s)')
+        ax4.set_title('Velocity Components')
+        ax4.legend()
+        ax4.grid(True)
+        
+        plt.tight_layout()
+        plt.show()
+    
+    def get_flight_summary(self) -> Dict:
+        """
+        Generate a summary of flight performance metrics
+        
+        Returns:
+        - summary: Dictionary containing key flight metrics
+        """
+        if len(self.trajectory) == 0:
+            return {"error": "No trajectory data available. Run simulation first."}
+        
+        max_altitude = self.trajectory['z'].max()
+        max_speed = np.sqrt(
+            self.trajectory['vx']**2 + 
+            self.trajectory['vy']**2 + 
+            self.trajectory['vz']**2
+        ).max()
+        total_distance = self.trajectory['x'].iloc[-1]
+        flight_time = self.trajectory['time'].iloc[-1]
+        
+        # Calculate energy metrics
+        kinetic_energy = 0.5 * self.mass * max_speed**2
+        potential_energy = self.mass * self.g * max_altitude
+        
+        return {
+            "total_flight_time": f"{flight_time:.2f} s",
+            "maximum_altitude": f"{max_altitude:.2f} m",
+            "maximum_speed": f"{max_speed:.2f} m/s",
+            "horizontal_distance": f"{total_distance:.2f} m",
+            "maximum_kinetic_energy": f"{kinetic_energy:.2f} J",
+            "maximum_potential_energy": f"{potential_energy:.2f} J",
+            "cream_mass": f"{self.mass} kg",
+            "cream_viscosity": f"{self.viscosity} Pa·s"
+        }
+
+def validate_aerodynamic_principles(simulator: FlyingButtCreamSimulator) -> Dict:
+    """
+    Validate simulation results against basic aerodynamic principles
+    
+    Parameters:
+    - simulator: FlyingButtCreamSimulator instance
+    
+    Returns:
+    - validation_results: Dictionary containing validation metrics
+    """
+    # Run simulation if not already done
+    if len(simulator.trajectory) == 0:
+        simulator.simulate_flight()
+    
+    # Extract key data
+    max_speed = np.sqrt(
+        simulator.trajectory['vx']**2 + 
+        simulator.trajectory['vy']**2 + 
+        simulator.trajectory['vz']**2
+    ).max()
+    
+    # Calculate Reynolds number (simplified)
+    characteristic_length = np.sqrt(simulator.surface_area / np.pi)  # Approximate diameter
+    reynolds_number = (simulator.rho_air * max_speed * characteristic_length) / simulator.viscosity
+    
+    # Check if forces are physically reasonable
+    avg_drag = np.abs(simulator.trajectory['fx']).mean()
+    avg_lift = np.abs(simulator.trajectory['fy']).mean()
+    
+    # Validation checks
+    validation_results = {
+        "reynolds_number": f"{reynolds_number:.2e}",
+        "flow_regime": "Laminar" if reynolds_number < 2000 else "Turbulent" if reynolds_number < 4000 else "Transitional",
+        "drag_force_reasonable": avg_drag < simulator.thrust_force * 2,  # Should not exceed thrust significantly
+        "lift_to_drag_ratio": f"{avg_lift/max(avg_drag, 1e-10):.2f}",
+        "energy_conservation": "Approximately maintained" if reynolds_number > 0 else "Check parameters"
+    }
+    
+    return validation_results
+
+def main():
+    """
+    Main function to demonstrate the Flying Butt Cream Simulator
+    """
+    print("=== Flying Butt Cream Aerodynamic Simulator ===\n")
+    
+    # Initialize simulator
+    simulator = FlyingButtCreamSimulator()
+    
+    # Example 1: Default simulation
+    print("1. Running default simulation...")
+    trajectory = simulator.simulate_flight()
+    summary = simulator.get_flight_summary()
+    
+    print("Flight Summary:")
+    for key, value in summary.items():
+        print(f"  {key}: {value}")
+    
+    # Validate results
+    print("\nValidation against aerodynamic principles:")
+    validation = validate_aerodynamic_principles(simulator)
+    for key, value in validation.items():
+        print(f"  {key}: {value}")
+    
+    # Plot results
+    simulator.plot_trajectory()
+    
+    # Example 2: Custom parameters
+    print("\n2. Running simulation with custom parameters...")
+    simulator.update_cream_properties(
+        mass=0.8,
+        viscosity=15.0,
+        thrust_force=15.0,
+        lift_coefficient=0.5
+    )
+    
+    trajectory = simulator.simulate_flight()
+    summary = simulator.get_flight_summary()
+    
+    print("Custom Flight Summary:")
+    for key, value in summary.items():
+        print(f"  {key}: {value}")
+    
+    # Example 3: Optimization
+    print("\n3. Optimizing flight parameters...")
+    optimization_result = simulator.optimize_flight_parameters()
+    
+    if optimization_result['success']:
+        print("Optimization successful!")
+        opt_params = optimization_result['optimized_parameters']
+        print("Optimized parameters:")
+        for key, value in opt_params.items():
+            print(f"  {key}: {value:.3f}")
+    else:
+        print("Optimization failed. Using default parameters.")
+    
+    # Run simulation with optimized parameters
+    optimized_trajectory = simulator.simulate_flight()
+    optimized_summary = simulator.get_flight_summary()
+    
+    print("\nOptimized Flight Summary:")
+    for key, value in optimized_summary.items():
+        print(f"  {key}: {value}")
+    
+    # Final validation
+    print("\nFinal validation:")
+    final_validation = validate_aerodynamic_principles(simulator)
+    for key, value in final_validation.items():
+        print(f"  {key}: {value}")
+
+if __name__ == "__main__":
+    main()

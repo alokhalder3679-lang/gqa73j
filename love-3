@@ -1,0 +1,53 @@
+import tkinter as tk
+import random
+
+root = tk.Tk()
+root.title("Developer Love App ❤️")
+root.geometry("500x400")
+
+canvas = tk.Canvas(root, width=500, height=400, bg="white")
+canvas.pack()
+
+# Question text
+text = canvas.create_text(250, 80, text="Do you love me? ❤️", font=("Arial", 20))
+
+# List to store hearts
+hearts = []
+
+# Create heart
+def create_heart():
+    x = random.randint(50, 450)
+    heart = canvas.create_text(x, 380, text="❤️", font=("Arial", 20))
+    hearts.append(heart)
+
+# Animate hearts
+def animate_hearts():
+    for heart in hearts:
+        canvas.move(heart, 0, -3)
+        pos = canvas.coords(heart)
+        if pos[1] < 0:
+            canvas.coords(heart, random.randint(50,450), 380)
+    root.after(50, animate_hearts)
+
+# YES button action
+def yes_clicked():
+    canvas.itemconfig(text, text="I knew you loved me! ❤️")
+    for _ in range(10):
+        create_heart()
+    animate_hearts()
+
+# Move NO button away
+def move_no(event):
+    x = random.randint(50, 450)
+    y = random.randint(150, 350)
+    no_button.place(x=x, y=y)
+
+# Buttons
+yes_button = tk.Button(root, text="Yes ❤️", font=("Arial", 12), command=yes_clicked)
+yes_button.place(x=150, y=200)
+
+no_button = tk.Button(root, text="No 😢", font=("Arial", 12))
+no_button.place(x=300, y=200)
+no_button.bind("<Enter>", move_no)
+
+root.mainloop()
